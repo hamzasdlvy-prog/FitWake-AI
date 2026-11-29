@@ -1,169 +1,156 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ru">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>FitWake AI — Smart Push-Up Alarm</title>
-  <script src="https://jsdelivr.net"></script>
-  <script src="https://jsdelivr.net"></script>
-  <script src="https://jsdelivr.net"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>FitWake AI</title>
+  <script src="https://unpkg.com"></script>
+  <script src="https://unpkg.com"></script>
   <style>
-    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-    body { background: #0f172a; color: #f8fafc; margin: 0; padding: 20px; display: flex; flex-direction: column; align-items: center; min-height: 100vh; }
-    .card { background: #1e293b; border-radius: 16px; padding: 20px; width: 100%; max-width: 460px; box-shadow: 0 10px 25px rgba(0,0,0,0.4); text-align: center; }
-    h1 { font-size: 24px; margin: 0 0 8px; color: #38bdf8; }
-    p.sub { font-size: 14px; color: #94a3b8; margin: 0 0 20px; }
-    input[type="time"] { font-size: 28px; padding: 10px 16px; border-radius: 12px; border: 2px solid #38bdf8; background: #0f172a; color: #fff; margin-bottom: 15px; width: 180px; text-align: center; }
-    .btn { display: block; width: 100%; padding: 14px; font-size: 16px; font-weight: 600; border: none; border-radius: 12px; cursor: pointer; margin-bottom: 10px; }
-    .btn-primary { background: #0284c7; color: #fff; }
-    .btn-test { background: #10b981; color: #fff; }
-    .status { font-size: 16px; font-weight: 500; margin: 12px 0; color: #fbbf24; }
-    .counter-box { font-size: 32px; font-weight: 800; color: #4ade80; margin: 10px 0; display: none; }
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, sans-serif; }
+    body, html { margin: 0; padding: 0; width: 100%; height: 100%; background: #000; color: #fff; overflow: hidden; }
+    #s1, #s2 { display: flex; flex-direction: column; justify-content: space-between; height: 100%; padding: 48px 24px 40px; }
+    #s1 { background: radial-gradient(circle at top, #1c1c1e, #000 75%); }
+    #s2 { display: none; align-items: center; animation: pulse 1s infinite alternate; }
+    @keyframes pulse { from { background: #1c0404; } to { background: #4a0808; } }
+    .box { background: #1c1c1e; border-radius: 24px; padding: 28px; text-align: center; border: 1px solid #2c2c2e; }
+    input[type="time"] { font-size: 56px; font-weight: 700; color: #fff; background: none; border: none; outline: none; text-align: center; width: 100%; }
+    .btn { width: 100%; padding: 18px; border-radius: 18px; font-size: 17px; font-weight: 600; border: none; cursor: pointer; margin-top: 10px; }
+    .orange { background: #ff9f0a; color: #000; }
+    .dark { background: #1c1c1e; color: #ff9f0a; border: 1px solid #2c2c2e; }
+    .red { background: #ef4444; color: #fff; font-size: 20px; font-weight: 700; padding: 22px; border-radius: 24px; }
+    #s3 { display: none; position: fixed; inset: 0; background: #000; }
     video { display: none; }
-    canvas { width: 100%; border-radius: 12px; display: none; margin-top: 10px; border: 2px solid #38bdf8; }
+    canvas { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+    .hud { position: absolute; top: 0; left: 0; right: 0; padding: 48px 20px; background: linear-gradient(#000d, transparent); text-align: center; pointer-events: none; }
+    .pill { display: inline-block; background: rgba(28,28,30,0.85); border: 1px solid #ffffff2e; padding: 14px 32px; border-radius: 30px; }
   </style>
 </head>
 <body>
-  <div class="card">
-    <h1>FitWake AI</h1>
-    <p class="sub">Computer Vision Push-Up Alarm Clock</p>
-
-    <div id="setupPanel">
-      <input type="time" id="alarmTime" value="07:00"><br>
-      <button class="btn btn-primary" id="setAlarmBtn">Set Alarm</button>
-      <button class="btn btn-test" id="testNowBtn">Test Alarm Now (10 Push-Ups)</button>
+  <div id="s1">
+    <div style="text-align:center">
+      <div style="color:#ff9f0a;font-weight:700;letter-spacing:2px">FITWAKE AI</div>
+      <div id="clk" style="color:#8e8e93;margin-top:6px">00:00:00</div>
     </div>
+    <div class="box">
+      <div style="color:#8e8e93;font-size:14px">Время пробуждения</div>
+      <input type="time" id="tIn" value="07:00">
+      <div style="color:#ff9f0a;font-size:13px;margin-top:10px">Миссия: 10 отжиманий на камеру</div>
+    </div>
+    <div>
+      <div id="st" style="text-align:center;color:#8e8e93;font-size:14px;margin-bottom:8px">Будильник выключен</div>
+      <button class="btn orange" onclick="setAl()">Включить будильник</button>
+      <button class="btn dark" onclick="ring()">Проверить звонок сейчас</button>
+    </div>
+  </div>
 
-    <div class="status" id="statusText">Ready to set alarm</div>
-    <div class="counter-box" id="counterBox">Push-ups: <span id="count">0</span> / 10</div>
+  <div id="s2">
+    <div style="text-align:center">
+      <div id="rClk" style="font-size:76px;font-weight:800">07:00</div>
+      <div style="color:#fca5a5;font-size:20px">Пора вставать!</div>
+    </div>
+    <div style="width:100%">
+      <button class="btn red" onclick="cam()">Выключить будильник</button>
+      <div style="text-align:center;color:#fca5a5;font-size:14px;margin-top:12px">Откроется камера — сделай 10 отжиманий</div>
+    </div>
+  </div>
 
-    <video id="video" playsinline></video>
-    <canvas id="canvas" width="480" height="640"></canvas>
+  <div id="s3">
+    <video id="v" playsinline autoplay muted></video>
+    <canvas id="c"></canvas>
+    <div class="hud">
+      <div class="pill">
+        <div id="rem" style="font-size:48px;font-weight:800;color:#ff9f0a;line-height:1">10</div>
+        <div style="font-size:12px;color:#e5e7eb;margin-top:4px">ОСТАЛОСЬ ОТЖИМАНИЙ</div>
+      </div>
+      <div style="margin-top:10px;font-size:16px;font-weight:700;color:#4ade80">Выполнено: <span id="dn">0</span> / 10</div>
+    </div>
   </div>
 
   <script>
-    const video = document.getElementById('video');
-    const canvas = document.getElementById('canvas');
-    const ctx = canvas.getContext('2d');
-    const countEl = document.getElementById('count');
-    const statusText = document.getElementById('statusText');
-    const counterBox = document.getElementById('counterBox');
-    const setupPanel = document.getElementById('setupPanel');
+    let target = null, tmr = null, actx = null, stream = null, active = false, done = 0, up = true;
+    const v = document.getElementById('v'), c = document.getElementById('c'), ctx = c.getContext('2d');
 
-    let count = 0;
-    let stage = 'up';
-    let alarmInterval = null;
-    let clockChecker = null;
-    let cameraInstance = null;
-    let audioCtx = null;
+    setInterval(() => {
+      const d = new Date(), hm = d.toTimeString().slice(0, 5), s = d.getSeconds();
+      document.getElementById('clk').innerText = 'Сейчас ' + d.toTimeString().slice(0, 8);
+      document.getElementById('rClk').innerText = hm;
+      if (target === hm && s === 0) { target = null; ring(); }
+    }, 1000);
 
-    function playBeep() {
-      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(880, audioCtx.currentTime);
-      gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
-      osc.connect(gain);
-      gain.connect(audioCtx.destination);
-      osc.start();
-      osc.stop(audioCtx.currentTime + 0.25);
+    function beep() {
+      try {
+        if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+        if (actx.state === 'suspended') actx.resume();
+        const o = actx.createOscillator(), g = actx.createGain();
+        o.type = 'sawtooth'; o.frequency.value = 920; g.gain.value = 0.35;
+        o.connect(g); g.connect(actx.destination); o.start(); o.stop(actx.currentTime + 0.25);
+      } catch (e) {}
     }
 
-    function calculateAngle(a, b, c) {
-      const radians = Math.atan2(c.y - b.y, c.x - b.x) - Math.atan2(a.y - b.y, a.x - b.x);
-      let angle = Math.abs(radians * 180.0 / Math.PI);
-      return angle > 180.0 ? 360 - angle : angle;
+    function setAl() {
+      beep(); target = document.getElementById('tIn').value;
+      document.getElementById('st').innerText = 'Установлен на ' + target;
+      document.getElementById('st').style.color = '#ff9f0a';
     }
 
-    const pose = new Pose({
-      locateFile: (file) => `https://jsdelivr.net{file}`
-    });
-    pose.setOptions({
-      modelComplexity: 0,
-      smoothLandmarks: true,
-      minDetectionConfidence: 0.5,
-      minTrackingConfidence: 0.5
-    });
+    function ring() {
+      document.getElementById('s1').style.display = 'none';
+      document.getElementById('s2').style.display = 'flex';
+      beep(); if (tmr) clearInterval(tmr); tmr = setInterval(beep, 550);
+    }
 
-    pose.onResults((results) => {
-      ctx.save();
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      ctx.drawImage(results.image, 0, 0, canvas.width, canvas.height);
+    function ang(a, b, c) {
+      let r = Math.abs((Math.atan2(c.y - b.y, c.x - b.x) - Math.atan2(a.y - b.y, a.x - b.x)) * 180 / Math.PI);
+      return r > 180 ? 360 - r : r;
+    }
 
-      if (results.poseLandmarks) {
-        drawConnectors(ctx, results.poseLandmarks, POSE_CONNECTIONS, { color: '#38bdf8', lineWidth: 3 });
-        drawLandmarks(ctx, results.poseLandmarks, { color: '#4ade80', lineWidth: 2, radius: 4 });
+    async function cam() {
+      beep();
+      document.getElementById('s2').style.display = 'none';
+      document.getElementById('s3').style.display = 'block';
+      done = 0; up = true; active = true;
+      document.getElementById('rem').innerText = '10';
+      document.getElementById('dn').innerText = '0';
 
-        const lm = results.poseLandmarks;
-        const angle = calculateAngle(lm.at(11), lm.at(13), lm.at(15));
+      if (typeof Pose === 'undefined') { alert('Ошибка загрузки ИИ. Включи DNS 1.1.1.1'); stop(); return; }
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false });
+        v.srcObject = stream; await v.play();
+      } catch (e) { alert('Нет доступа к камере'); stop(); return; }
 
-        if (angle > 160) stage = 'up';
-        if (angle < 90 && stage === 'up') {
-          stage = 'down';
-          count++;
-          countEl.innerText = count;
-
-          if (count >= 10) {
-            stopAlarm();
+      const pose = new Pose({ locateFile: f => `https://unpkg.com{f}` });
+      pose.setOptions({ modelComplexity: 0, smoothLandmarks: true, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
+      pose.onResults(res => {
+        if (!active) return;
+        c.width = v.videoWidth || 640; c.height = v.videoHeight || 480;
+        ctx.clearRect(0, 0, c.width, c.height);
+        ctx.drawImage(res.image, 0, 0, c.width, c.height);
+        if (res.poseLandmarks) {
+          drawConnectors(ctx, res.poseLandmarks, POSE_CONNECTIONS, { color: '#ff9f0a', lineWidth: 3 });
+          const lm = res.poseLandmarks, a = ang(lm.at(11), lm.at(13), lm.at(15));
+          if (a > 160) up = true;
+          if (a < 90 && up) {
+            up = false; done++;
+            document.getElementById('rem').innerText = Math.max(0, 10 - done);
+            document.getElementById('dn').innerText = done;
+            if (done >= 10) stop();
           }
         }
-      }
-      ctx.restore();
-    });
-
-    function triggerAlarm() {
-      setupPanel.style.display = 'none';
-      counterBox.style.display = 'block';
-      canvas.style.display = 'block';
-      statusText.innerText = 'ALARM RINGING! Do 10 push-ups to turn off!';
-      statusText.style.color = '#ef4444';
-
-      count = 0;
-      countEl.innerText = '0';
-      alarmInterval = setInterval(playBeep, 550);
-
-      cameraInstance = new Camera(video, {
-        onFrame: async () => { await pose.send({ image: video }); },
-        width: 480,
-        height: 640
       });
-      cameraInstance.start();
+
+      const loop = async () => { if (!active) return; if (v.readyState >= 2) await pose.send({ image: v }); requestAnimationFrame(loop); };
+      loop();
     }
 
-    function stopAlarm() {
-      clearInterval(alarmInterval);
-      if (cameraInstance) cameraInstance.stop();
-      canvas.style.display = 'none';
-      setupPanel.style.display = 'block';
-      statusText.innerText = 'Completed! Good morning!';
-      statusText.style.color = '#4ade80';
+    function stop() {
+      active = false; clearInterval(tmr);
+      if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+      document.getElementById('s3').style.display = 'none';
+      document.getElementById('s1').style.display = 'flex';
+      document.getElementById('st').innerText = 'Отлично! 10/10 выполнено';
+      document.getElementById('st').style.color = '#4ade80';
     }
-
-    document.getElementById('setAlarmBtn').onclick = () => {
-      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      const targetTime = document.getElementById('alarmTime').value;
-      if (!targetTime) return;
-
-      statusText.innerText = `Alarm set for ${targetTime}. Keep this tab open.`;
-      statusText.style.color = '#38bdf8';
-
-      if (clockChecker) clearInterval(clockChecker);
-      clockChecker = setInterval(() => {
-        const now = new Date();
-        const current = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
-        if (current === targetTime) {
-          clearInterval(clockChecker);
-          triggerAlarm();
-        }
-      }, 1000);
-    };
-
-    document.getElementById('testNowBtn').onclick = () => {
-      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      triggerAlarm();
-    };
   </script>
 </body>
 </html>
-
