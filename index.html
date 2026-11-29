@@ -3,18 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>FitWake AI</title>
-  <script>
-    window.AI_CDN = "https://jsdelivr.net";
-    function loadAI(u1, u2) {
-      const s = document.createElement('script');
-      s.src = u1;
-      s.onerror = () => { if (u2) { window.AI_CDN = "https://unpkg.com"; loadAI(u2); } };
-      document.head.appendChild(s);
-    }
-    loadAI("https://jsdelivr.net/pose.js", "https://unpkg.com/pose.js");
-    loadAI("https://jsdelivr.net", "https://unpkg.com");
-  </script>
+  <title>FitWake AI — Автономный умный будильник</title>
   <style>
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, sans-serif; -webkit-tap-highlight-color: transparent; }
     body, html { margin: 0; padding: 0; width: 100%; height: 100%; background: #000; color: #fff; overflow: hidden; }
@@ -31,8 +20,9 @@
     #s3 { display: none; position: fixed; inset: 0; background: #000; }
     video { display: none; }
     canvas { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
-    .hud { position: absolute; top: 0; left: 0; right: 0; padding: 48px 20px; background: linear-gradient(#000d, transparent); text-align: center; pointer-events: none; }
+    .hud { position: absolute; top: 0; left: 0; right: 0; padding: 48px 20px; background: linear-gradient(#000d, transparent); text-align: center; pointer-events: none; z-index: 10; }
     .pill { display: inline-block; background: rgba(28,28,30,0.85); border: 1px solid #ffffff2e; padding: 14px 32px; border-radius: 30px; }
+    .hint { position: absolute; bottom: 36px; left: 20px; right: 20px; text-align: center; font-size: 14px; color: #e5e7eb; background: rgba(0,0,0,0.65); padding: 10px 16px; border-radius: 14px; pointer-events: none; }
   </style>
 </head>
 <body>
@@ -74,11 +64,15 @@
       </div>
       <div style="margin-top:10px;font-size:16px;font-weight:700;color:#4ade80">Выполнено: <span id="dn">0</span> / 10</div>
     </div>
+    <div class="hint" id="hint">Встань в упор лёжа перед камерой и опускайся ниже зелёной линии</div>
   </div>
 
   <script>
-    let target = null, tmr = null, actx = null, stream = null, active = false, done = 0, up = true;
+    let target = null, tmr = null, actx = null, stream = null, active = false, done = 0, phase = 'up';
     const v = document.getElementById('v'), c = document.getElementById('c'), ctx = c.getContext('2d');
+    const off = document.createElement('canvas'), octx = off.getContext('2d', { willReadFrequently: true });
+    off.width = 64; off.height = 48;
+    let prevFrame = null, smoothY = 0.3, cooldown = 0;
 
     setInterval(() => {
       const d = new Date(), hm = d.toTimeString().slice(0, 5), s = d.getSeconds();
@@ -92,14 +86,14 @@
         if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
         if (actx.state === 'suspended') actx.resume();
         const now = actx.currentTime;
-        [0, 0.16].forEach(off => {
+        [0, 0.16].forEach(offset => {
           const o = actx.createOscillator(), g = actx.createGain();
           o.type = 'square';
-          o.frequency.setValueAtTime(1046, now + off);
-          g.gain.setValueAtTime(0.6, now + off);
-          g.gain.exponentialRampToValueAtTime(0.01, now + off + 0.13);
+          o.frequency.setValueAtTime(1046, now + offset);
+          g.gain.setValueAtTime(0.6, now + offset);
+          g.gain.exponentialRampToValueAtTime(0.01, now + offset + 0.13);
           o.connect(g); g.connect(actx.destination);
-          o.start(now + off); o.stop(now + off + 0.14);
+          o.start(now + offset); o.stop(now + offset + 0.14);
         });
       } catch (e) {}
     }
@@ -116,46 +110,64 @@
       beep(); if (tmr) clearInterval(tmr); tmr = setInterval(beep, 650);
     }
 
-    function ang(a, b, c) {
-      let r = Math.abs((Math.atan2(c.y - b.y, c.x - b.x) - Math.atan2(a.y - b.y, a.x - b.x)) * 180 / Math.PI);
-      return r > 180 ? 360 - r : r;
-    }
-
     async function cam() {
       beep();
       document.getElementById('s2').style.display = 'none';
       document.getElementById('s3').style.display = 'block';
-      done = 0; up = true; active = true;
+      done = 0; phase = 'up'; active = true; prevFrame = null; smoothY = 0.3; cooldown = 0;
       document.getElementById('rem').innerText = '10';
       document.getElementById('dn').innerText = '0';
 
-      if (typeof Pose === 'undefined') { alert('Ошибка сети. Включи DNS 1.1.1.1 или Wi-Fi'); stop(); return; }
       try {
         stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false });
         v.srcObject = stream; await v.play();
-      } catch (e) { alert('Нет доступа к камере в Safari'); stop(); return; }
+      } catch (e) { alert('Разреши доступ к камере в настройках Safari'); stop(); return; }
 
-      const pose = new Pose({ locateFile: f => `${window.AI_CDN}/${f}` });
-      pose.setOptions({ modelComplexity: 0, smoothLandmarks: true, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
-      pose.onResults(res => {
+      const loop = () => {
         if (!active) return;
-        c.width = v.videoWidth || 640; c.height = v.videoHeight || 480;
-        ctx.clearRect(0, 0, c.width, c.height);
-        ctx.drawImage(res.image, 0, 0, c.width, c.height);
-        if (res.poseLandmarks) {
-          drawConnectors(ctx, res.poseLandmarks, POSE_CONNECTIONS, { color: '#ff9f0a', lineWidth: 3 });
-          const lm = res.poseLandmarks, a = ang(lm.at(11), lm.at(13), lm.at(15));
-          if (a > 160) up = true;
-          if (a < 90 && up) {
-            up = false; done++;
+        if (v.readyState >= 2) {
+          c.width = v.videoWidth || 640; c.height = v.videoHeight || 480;
+          ctx.drawImage(v, 0, 0, c.width, c.height);
+
+          octx.drawImage(v, 0, 0, 64, 48);
+          const data = octx.getImageData(0, 0, 64, 48).data;
+          if (prevFrame) {
+            let sumY = 0, weight = 0;
+            for (let y = 0; y < 48; y++) {
+              for (let x = 0; x < 64; x++) {
+                const i = (y * 64 + x) * 4;
+                const diff = Math.abs(data[i] - prevFrame[i]) + Math.abs(data[i + 1] - prevFrame[i + 1]);
+                if (diff > 55) { sumY += (y / 48) * diff; weight += diff; }
+              }
+            }
+            if (weight > 800) {
+              const curY = sumY / weight;
+              smoothY = smoothY * 0.65 + curY * 0.35;
+            }
+          }
+          prevFrame = new Uint8ClampedArray(data);
+
+          const threshY = c.height * 0.58;
+          ctx.strokeStyle = '#4ade80'; ctx.lineWidth = 4; ctx.setLineDash([12, 8]);
+          ctx.beginPath(); ctx.moveTo(0, threshY); ctx.lineTo(c.width, threshY); ctx.stroke();
+          ctx.setLineDash([]);
+
+          const markerY = smoothY * c.height;
+          ctx.strokeStyle = '#ff9f0a'; ctx.lineWidth = 6;
+          ctx.beginPath(); ctx.moveTo(0, markerY); ctx.lineTo(c.width, markerY); ctx.stroke();
+
+          if (cooldown > 0) cooldown--;
+          if (smoothY > 0.60 && phase === 'up' && cooldown === 0) {
+            phase = 'down';
+          } else if (smoothY < 0.46 && phase === 'down') {
+            phase = 'up'; cooldown = 12; done++;
             document.getElementById('rem').innerText = Math.max(0, 10 - done);
             document.getElementById('dn').innerText = done;
             if (done >= 10) stop();
           }
         }
-      });
-
-      const loop = async () => { if (!active) return; if (v.readyState >= 2) await pose.send({ image: v }); requestAnimationFrame(loop); };
+        requestAnimationFrame(loop);
+      };
       loop();
     }
 
