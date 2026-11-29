@@ -4,10 +4,19 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>FitWake AI</title>
-  <script src="https://unpkg.com"></script>
-  <script src="https://unpkg.com"></script>
+  <script>
+    window.AI_CDN = "https://jsdelivr.net";
+    function loadAI(u1, u2) {
+      const s = document.createElement('script');
+      s.src = u1;
+      s.onerror = () => { if (u2) { window.AI_CDN = "https://unpkg.com"; loadAI(u2); } };
+      document.head.appendChild(s);
+    }
+    loadAI("https://jsdelivr.net/pose.js", "https://unpkg.com/pose.js");
+    loadAI("https://jsdelivr.net", "https://unpkg.com");
+  </script>
   <style>
-    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, sans-serif; }
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, sans-serif; -webkit-tap-highlight-color: transparent; }
     body, html { margin: 0; padding: 0; width: 100%; height: 100%; background: #000; color: #fff; overflow: hidden; }
     #s1, #s2 { display: flex; flex-direction: column; justify-content: space-between; height: 100%; padding: 48px 24px 40px; }
     #s1 { background: radial-gradient(circle at top, #1c1c1e, #000 75%); }
@@ -82,9 +91,16 @@
       try {
         if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
         if (actx.state === 'suspended') actx.resume();
-        const o = actx.createOscillator(), g = actx.createGain();
-        o.type = 'sawtooth'; o.frequency.value = 920; g.gain.value = 0.35;
-        o.connect(g); g.connect(actx.destination); o.start(); o.stop(actx.currentTime + 0.25);
+        const now = actx.currentTime;
+        [0, 0.16].forEach(off => {
+          const o = actx.createOscillator(), g = actx.createGain();
+          o.type = 'square';
+          o.frequency.setValueAtTime(1046, now + off);
+          g.gain.setValueAtTime(0.6, now + off);
+          g.gain.exponentialRampToValueAtTime(0.01, now + off + 0.13);
+          o.connect(g); g.connect(actx.destination);
+          o.start(now + off); o.stop(now + off + 0.14);
+        });
       } catch (e) {}
     }
 
@@ -97,7 +113,7 @@
     function ring() {
       document.getElementById('s1').style.display = 'none';
       document.getElementById('s2').style.display = 'flex';
-      beep(); if (tmr) clearInterval(tmr); tmr = setInterval(beep, 550);
+      beep(); if (tmr) clearInterval(tmr); tmr = setInterval(beep, 650);
     }
 
     function ang(a, b, c) {
@@ -113,13 +129,13 @@
       document.getElementById('rem').innerText = '10';
       document.getElementById('dn').innerText = '0';
 
-      if (typeof Pose === 'undefined') { alert('Ошибка загрузки ИИ. Включи DNS 1.1.1.1'); stop(); return; }
+      if (typeof Pose === 'undefined') { alert('Ошибка сети. Включи DNS 1.1.1.1 или Wi-Fi'); stop(); return; }
       try {
         stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false });
         v.srcObject = stream; await v.play();
-      } catch (e) { alert('Нет доступа к камере'); stop(); return; }
+      } catch (e) { alert('Нет доступа к камере в Safari'); stop(); return; }
 
-      const pose = new Pose({ locateFile: f => `https://unpkg.com{f}` });
+      const pose = new Pose({ locateFile: f => `${window.AI_CDN}/${f}` });
       pose.setOptions({ modelComplexity: 0, smoothLandmarks: true, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
       pose.onResults(res => {
         if (!active) return;
